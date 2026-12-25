@@ -1,0 +1,856 @@
+```html
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Borahae Binder - Sưu Tầm Photocard BTS</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Quicksand & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Quicksand', 'sans-serif'],
+                    },
+                    colors: {
+                        borahae: {
+                            50: '#faf5ff',
+                            100: '#f3e8ff',
+                            200: '#e9d5ff',
+                            300: '#d8b4fe',
+                            400: '#c084fc',
+                            500: '#a855f7',
+                            600: '#9333ea',
+                            700: '#7e22ce',
+                            800: '#6b21a8',
+                            900: '#581c87',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background: linear-gradient(135deg, #fdfbff 0%, #f3e8ff 50%, #fce7f3 100%);
+            min-height: 100vh;
+        }
+
+        /* Hiệu ứng thẻ chưa sở hữu */
+        .card-unowned .card-visual {
+            filter: grayscale(85%) opacity(0.65);
+            transition: all 0.3s ease;
+        }
+        .card-unowned:hover .card-visual {
+            filter: grayscale(30%) opacity(0.9);
+        }
+
+        /* Hiệu ứng Holographic / Lấp lánh */
+        .holo-shimmer {
+            position: relative;
+            overflow: hidden;
+        }
+        .holo-shimmer::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(
+                115deg,
+                transparent 20%,
+                rgba(255, 255, 255, 0.4) 30%,
+                rgba(233, 213, 255, 0.5) 40%,
+                rgba(251, 207, 232, 0.5) 50%,
+                rgba(191, 219, 254, 0.4) 60%,
+                transparent 70%
+            );
+            transform: rotate(25deg);
+            pointer-events: none;
+            animation: shimmer 4s infinite linear;
+            opacity: 0.6;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-30%) translateY(-30%) rotate(25deg); }
+            100% { transform: translateX(30%) translateY(30%) rotate(25deg); }
+        }
+
+        /* 3D Tilt Card trong Modal */
+        .tilt-container {
+            perspective: 1000px;
+        }
+        .tilt-card {
+            transform-style: preserve-3d;
+            transition: transform 0.1s ease-out;
+            position: relative;
+        }
+        .tilt-glare {
+            position: absolute;
+            inset: 0;
+            border-radius: 1rem;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.6) 0%, rgba(216,180,254,0.3) 30%, transparent 70%);
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            mix-blend-mode: overlay;
+        }
+        .tilt-card:hover .tilt-glare {
+            opacity: 1;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f3e8ff;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d8b4fe;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a855f7;
+        }
+
+        /* Toast Animation */
+        @keyframes slideIn {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideIn 0.3s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased pb-16">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-borahae-200 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-borahae-500 to-pink-400 flex items-center justify-center text-white shadow-md">
+                    <i class="fa-solid fa-heart text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-display font-bold text-xl sm:text-2xl bg-gradient-to-r from-borahae-700 to-pink-500 bg-clip-text text-transparent">
+                        Borahae Binder
+                    </h1>
+                    <p class="text-xs text-slate-500 font-medium">Bộ Sưu Tập Photocard BTS</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <button onclick="openAddModal()" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-borahae-600 hover:bg-borahae-700 text-white font-semibold text-sm shadow-md hover:shadow-lg transition active:scale-95">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Thêm Thẻ Mới</span>
+                </button>
+                <button onclick="confirmResetData()" title="Đặt lại dữ liệu mặc định" class="p-2.5 rounded-xl bg-borahae-100 hover:bg-borahae-200 text-borahae-700 transition">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+        
+        <!-- Dashboard: Tiến độ & Thống kê -->
+        <section class="bg-white/90 backdrop-blur-sm rounded-3xl p-5 sm:p-6 shadow-sm border border-borahae-100">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+                <div>
+                    <h2 class="font-display font-bold text-lg text-borahae-900 flex items-center gap-2">
+                        <i class="fa-solid fa-sparkles text-borahae-500"></i>
+                        Tiến Độ Sưu Tầm
+                    </h2>
+                    <p class="text-sm text-slate-500" id="progressSubtitle">Đang tải dữ liệu...</p>
+                </div>
+                <div class="text-left md:text-right">
+                    <span class="font-display font-bold text-3xl text-borahae-600" id="progressText">0 / 0</span>
+                    <span class="ml-2 inline-block px-2.5 py-0.5 rounded-full bg-borahae-100 text-borahae-700 text-xs font-bold" id="progressPercent">0%</span>
+                </div>
+            </div>
+
+            <!-- Main Progress Bar -->
+            <div class="w-full h-4 bg-borahae-100 rounded-full overflow-hidden mb-6 p-0.5">
+                <div id="mainProgressBar" class="h-full rounded-full bg-gradient-to-r from-borahae-500 via-fuchsia-400 to-pink-400 transition-all duration-500" style="width: 0%"></div>
+            </div>
+
+            <!-- Member Stats Grid -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3" id="memberStatsGrid">
+                <!-- Sẽ được render bằng JS -->
+            </div>
+        </section>
+
+        <!-- Bộ lọc & Tìm kiếm -->
+        <section class="bg-white/90 backdrop-blur-sm rounded-3xl p-4 sm:p-5 shadow-sm border border-borahae-100 space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <!-- Search -->
+                <div class="md:col-span-5 relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input type="text" id="searchInput" oninput="applyFilters()" placeholder="Tìm theo tên thành viên, album, era..." 
+                        class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-borahae-200 bg-borahae-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-borahae-400 text-sm transition">
+                </div>
+
+                <!-- Rarity Filter -->
+                <div class="md:col-span-3">
+                    <select id="rarityFilter" onchange="applyFilters()" class="w-full px-3.5 py-2.5 rounded-xl border border-borahae-200 bg-borahae-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-borahae-400 text-sm transition">
+                        <option value="ALL">Tất cả độ hiếm</option>
+                        <option value="Common">Common (Thường)</option>
+                        <option value="Rare">Rare (Hiếm)</option>
+                        <option value="Ultra Rare">Ultra Rare (Siêu Hiếm)</option>
+                        <option value="Holo">Holo (Lấp lánh)</option>
+                    </select>
+                </div>
+
+                <!-- Status Filter -->
+                <div class="md:col-span-4 flex bg-borahae-50 p-1 rounded-xl border border-borahae-200">
+                    <button onclick="setStatusFilter('ALL')" data-status="ALL" class="status-btn flex-1 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition bg-white text-borahae-700 shadow-sm">Tất cả</button>
+                    <button onclick="setStatusFilter('OWNED')" data-status="OWNED" class="status-btn flex-1 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition text-slate-500 hover:text-borahae-600">Đã có</button>
+                    <button onclick="setStatusFilter('UNOWNED')" data-status="UNOWNED" class="status-btn flex-1 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition text-slate-500 hover:text-borahae-600">Chưa có</button>
+                </div>
+            </div>
+
+            <!-- Member Chips -->
+            <div class="flex flex-wrap gap-2 pt-1" id="memberFilterChips">
+                <!-- Render bằng JS -->
+            </div>
+        </section>
+
+        <!-- Grid Danh sách Photocard -->
+        <section>
+            <div class="flex items-center justify-between mb-4 px-1">
+                <p class="text-sm font-medium text-slate-600" id="showingCount">Hiển thị 0 thẻ</p>
+                <p class="text-xs text-slate-400 hidden sm:block"><i class="fa-regular fa-lightbulb mr-1"></i>Nhấn vào thẻ để đánh dấu sở hữu • Nhấn biểu tượng mắt để xem chi tiết 3D</p>
+            </div>
+            
+            <div id="cardsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+                <!-- Cards rendered by JS -->
+            </div>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="hidden py-16 text-center bg-white/60 rounded-3xl border border-dashed border-borahae-300">
+                <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-borahae-100 flex items-center justify-center text-borahae-500 text-2xl">
+                    <i class="fa-regular fa-folder-open"></i>
+                </div>
+                <h3 class="font-display font-bold text-lg text-slate-700 mb-1">Không tìm thấy photocard nào</h3>
+                <p class="text-sm text-slate-500 mb-4">Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm của bạn nhé.</p>
+                <button onclick="resetFilters()" class="px-4 py-2 rounded-xl bg-borahae-600 text-white text-sm font-semibold hover:bg-borahae-700 transition">Xóa bộ lọc</button>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL: Chi tiết thẻ với hiệu ứng 3D Tilt & Holographic -->
+    <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" onclick="closeDetailModal(event)">
+        <div class="relative w-full max-w-md bg-white/95 rounded-3xl p-6 shadow-2xl border border-borahae-200 flex flex-col items-center" onclick="event.stopPropagation()">
+            <button onclick="closeDetailModal()" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-100 hover:bg-borahae-100 text-slate-600 hover:text-borahae-700 flex items-center justify-center transition">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+            <div class="text-center mb-4">
+                <span id="modalRarityBadge" class="inline-block px-3 py-1 rounded-full text-xs font-bold mb-2"></span>
+                <h3 id="modalMemberName" class="font-display font-bold text-2xl text-borahae-900"></h3>
+                <p id="modalEra" class="text-sm text-slate-500 font-medium"></p>
+            </div>
+
+            <!-- 3D Tilt Card Wrapper -->
+            <div class="tilt-container w-60 sm:w-64 aspect-[2/3] mb-6 cursor-pointer" onmousemove="handleTilt(event, this)" onmouseleave="resetTilt(this)" ontouchmove="handleTouchTilt(event, this)" ontouchend="resetTilt(this)">
+                <div id="modalTiltCard" class="tilt-card w-full h-full rounded-2xl shadow-xl overflow-hidden border-4 border-white relative">
+                    <div id="modalCardVisual" class="w-full h-full flex flex-col items-center justify-center p-4 text-white relative">
+                        <!-- Nội dung ảnh hoặc card gradient -->
+                    </div>
+                    <div class="tilt-glare"></div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3 w-full">
+                <button id="modalToggleOwnedBtn" onclick="toggleOwnedFromModal()" class="flex-1 py-3 rounded-xl font-bold text-sm shadow-md transition active:scale-95 flex items-center justify-center gap-2">
+                    <!-- Dynamic text -->
+                </button>
+                <button id="modalDeleteBtn" onclick="deleteFromModal()" class="hidden px-4 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-sm transition" title="Xóa thẻ tự thêm">
+                    <i class="fa-solid fa-trash"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Thêm Thẻ Mới -->
+    <div id="addModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" onclick="closeAddModal(event)">
+        <div class="relative w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-borahae-200 max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between mb-5">
+                <h3 class="font-display font-bold text-xl text-borahae-900">Thêm Photocard Mới</h3>
+                <button onclick="closeAddModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-borahae-100 text-slate-600 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="addCardForm" onsubmit="handleAddCard(event)" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-1">Thành viên *</label>
+                    <select id="newMember" required class="w-full px-3.5 py-2.5 rounded-xl border border-borahae-200 focus:outline-none focus:ring-2 focus:ring-borahae-400 text-sm">
+                        <option value="RM">RM (Namjoon)</option>
+                        <option value="Jin">Jin (Seokjin)</option>
+                        <option value="Suga">Suga (Yoongi)</option>
+                        <option value="J-Hope">J-Hope (Hoseok)</option>
+                        <option value="Jimin">Jimin</option>
+                        <option value="V">V (Taehyung)</option>
+                        <option value="Jungkook">Jungkook</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-1">Tên Album / Era / Phiên bản *</label>
+                    <input type="text" id="newEra" required placeholder="VD: Proof (Collector's Ed.), Golden..." 
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-borahae-200 focus:outline-none focus:ring-2 focus:ring-borahae-400 text-sm">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Độ hiếm *</label>
+                        <select id="newRarity" required class="w-full px-3.5 py-2.5 rounded-xl border border-borahae-200 focus:outline-none focus:ring-2 focus:ring-borahae-400 text-sm">
+                            <option value="Common">Common</option>
+                            <option value="Rare">Rare</option>
+                            <option value="Ultra Rare">Ultra Rare</option>
+                            <option value="Holo">Holo</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Màu nền thẻ</label>
+                        <div class="flex items-center gap-2">
+                            <input type="color" id="newColor" value="#a855f7" class="w-10 h-10 rounded-lg border border-borahae-200 cursor-pointer p-0.5">
+                            <span class="text-xs text-slate-500">Chọn sắc màu</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-1">URL Ảnh (Tùy chọn)</label>
+                    <input type="url" id="newImageUrl" placeholder="https://..." 
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-borahae-200 focus:outline-none focus:ring-2 focus:ring-borahae-400 text-sm">
+                    <p class="text-[11px] text-slate-400 mt-1">Nếu để trống, thẻ sẽ dùng thiết kế màu gradient mặc định.</p>
+                </div>
+
+                <div class="flex items-center gap-2 pt-1">
+                    <input type="checkbox" id="newOwned" checked class="w-4 h-4 rounded text-borahae-600 focus:ring-borahae-500">
+                    <label for="newOwned" class="text-sm text-slate-700 font-medium">Đánh dấu "Đã sở hữu" ngay</label>
+                </div>
+
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeAddModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">Hủy</button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-borahae-600 hover:bg-borahae-700 text-white font-semibold text-sm shadow-md transition">Lưu Thẻ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Xác nhận Reset dữ liệu -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div class="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-borahae-200 text-center">
+            <div class="w-14 h-14 mx-auto mb-4 rounded-full bg-rose-100 text-rose-500 flex items-center justify-center text-2xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="font-display font-bold text-lg text-slate-800 mb-2">Đặt lại bộ sưu tập?</h3>
+            <p class="text-sm text-slate-500 mb-6">Mọi thay đổi và thẻ tự thêm sẽ bị xóa, dữ liệu sẽ quay về mặc định ban đầu.</p>
+            <div class="flex gap-3">
+                <button onclick="closeConfirmModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">Hủy</button>
+                <button onclick="executeResetData()" class="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-semibold text-sm shadow-md transition">Đặt lại</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        // Danh sách 7 thành viên BTS và màu đại diện pastel/đẹp mắt
+        const MEMBERS = [
+            { id: 'RM', name: 'RM', fullName: 'Kim Namjoon', color: '#6366f1', bgLight: '#e0e7ff', icon: 'fa-leaf' },
+            { id: 'Jin', name: 'Jin', fullName: 'Kim Seokjin', color: '#ec4899', bgLight: '#fce7f3', icon: 'fa-moon' },
+            { id: 'Suga', name: 'Suga', fullName: 'Min Yoongi', color: '#475569', bgLight: '#f1f5f9', icon: 'fa-music' },
+            { id: 'J-Hope', name: 'J-Hope', fullName: 'Jung Hoseok', color: '#f59e0b', bgLight: '#fef3c7', icon: 'fa-sun' },
+            { id: 'Jimin', name: 'Jimin', fullName: 'Park Jimin', color: '#8b5cf6', bgLight: '#ede9fe', icon: 'fa-feather' },
+            { id: 'V', name: 'V', fullName: 'Kim Taehyung', color: '#10b981', bgLight: '#d1fae5', icon: 'fa-camera-retro' },
+            { id: 'Jungkook', name: 'Jungkook', fullName: 'Jeon Jungkook', color: '#a855f7', bgLight: '#f3e8ff', icon: 'fa-star' }
+        ];
+
+        // Bộ dữ liệu mặc định (21 thẻ: mỗi thành viên 3 thẻ từ các era nổi tiếng)
+        const DEFAULT_CARDS = [
+            // RM
+            { id: 'rm-1', member: 'RM', era: 'Love Yourself: Tear (Ver. Y)', rarity: 'Common', color: '#6366f1', owned: true, custom: false, imageUrl: '' },
+            { id: 'rm-2', member: 'RM', era: 'BE (Deluxe Edition)', rarity: 'Rare', color: '#4f46e5', owned: false, custom: false, imageUrl: '' },
+            { id: 'rm-3', member: 'RM', era: 'Indigo (Book Edition)', rarity: 'Holo', color: '#3b82f6', owned: false, custom: false, imageUrl: '' },
+            // Jin
+            { id: 'jin-1', member: 'Jin', era: 'Map of the Soul: 7 (Ver. 2)', rarity: 'Common', color: '#ec4899', owned: true, custom: false, imageUrl: '' },
+            { id: 'jin-2', member: 'Jin', era: 'Butter (Peaches Ver.)', rarity: 'Rare', color: '#f43f5e', owned: false, custom: false, imageUrl: '' },
+            { id: 'jin-3', member: 'Jin', era: 'The Astronaut (Wootteo)', rarity: 'Ultra Rare', color: '#db2777', owned: true, custom: false, imageUrl: '' },
+            // Suga
+            { id: 'suga-1', member: 'Suga', era: 'HYYH Pt.2 (Blue Ver.)', rarity: 'Rare', color: '#475569', owned: false, custom: false, imageUrl: '' },
+            { id: 'suga-2', member: 'Suga', era: 'Proof (Standard Ver.)', rarity: 'Common', color: '#334155', owned: true, custom: false, imageUrl: '' },
+            { id: 'suga-3', member: 'Suga', era: 'D-DAY (Wevers Ver.)', rarity: 'Holo', color: '#1e293b', owned: false, custom: false, imageUrl: '' },
+            // J-Hope
+            { id: 'jhope-1', member: 'J-Hope', era: 'Love Yourself: Answer (S)', rarity: 'Common', color: '#f59e0b', owned: false, custom: false, imageUrl: '' },
+            { id: 'jhope-2', member: 'J-Hope', era: 'Jack In The Box', rarity: 'Ultra Rare', color: '#d97706', owned: false, custom: false, imageUrl: '' },
+            { id: 'jhope-3', member: 'J-Hope', era: 'Dynamite (Cassette)', rarity: 'Rare', color: '#fbbf24', owned: true, custom: false, imageUrl: '' },
+            // Jimin
+            { id: 'jimin-1', member: 'Jimin', era: 'Map of the Soul: Persona', rarity: 'Common', color: '#f472b6', owned: true, custom: false, imageUrl: '' },
+            { id: 'jimin-2', member: 'Jimin', era: 'FACE (Invisible Ver.)', rarity: 'Holo', color: '#8b5cf6', owned: false, custom: false, imageUrl: '' },
+            { id: 'jimin-3', member: 'Jimin', era: 'Butter (Cream Ver.)', rarity: 'Rare', color: '#c084fc', owned: false, custom: false, imageUrl: '' },
+            // V
+            { id: 'v-1', member: 'V', era: 'Wings (Ver. W)', rarity: 'Rare', color: '#10b981', owned: false, custom: false, imageUrl: '' },
+            { id: 'v-2', member: 'V', era: 'Layover (Ver. Green)', rarity: 'Ultra Rare', color: '#059669', owned: true, custom: false, imageUrl: '' },
+            { id: 'v-3', member: 'V', era: 'Love Yourself: Her (Ver. L)', rarity: 'Common', color: '#34d399', owned: false, custom: false, imageUrl: '' },
+            // Jungkook
+            { id: 'jk-1', member: 'Jungkook', era: 'Proof (Compact Ver.)', rarity: 'Common', color: '#a855f7', owned: true, custom: false, imageUrl: '' },
+            { id: 'jk-2', member: 'Jungkook', era: 'GOLDEN (Shine Ver.)', rarity: 'Holo', color: '#eab308', owned: false, custom: false, imageUrl: '' },
+            { id: 'jk-3', member: 'Jungkook', era: 'Map of the Soul: 7 (Ver. 4)', rarity: 'Ultra Rare', color: '#7e22ce', owned: false, custom: false, imageUrl: '' }
+        ];
+
+        const STORAGE_KEY = 'borahae_bts_photocards_v1';
+        let cards = [];
+        let activeMemberFilter = 'ALL';
+        let activeStatusFilter = 'ALL';
+        let currentModalCardId = null;
+
+        // Khởi tạo ứng dụng
+        function init() {
+            loadCards();
+            renderMemberFilterChips();
+            updateUI();
+        }
+
+        // Tải dữ liệu từ localStorage
+        function loadCards() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    cards = JSON.parse(saved);
+                } else {
+                    cards = JSON.parse(JSON.stringify(DEFAULT_CARDS));
+                    saveCards();
+                }
+            } catch (e) {
+                console.error('Lỗi khi đọc localStorage:', e);
+                cards = JSON.parse(JSON.stringify(DEFAULT_CARDS));
+            }
+        }
+
+        function saveCards() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+            } catch (e) {
+                console.error('Lỗi khi lưu localStorage:', e);
+            }
+        }
+
+        // Helper: Badge độ hiếm
+        function getRarityStyle(rarity) {
+            switch (rarity) {
+                case 'Common': return 'bg-slate-100 text-slate-600 border-slate-200';
+                case 'Rare': return 'bg-blue-100 text-blue-700 border-blue-200';
+                case 'Ultra Rare': return 'bg-amber-100 text-amber-700 border-amber-200';
+                case 'Holo': return 'bg-gradient-to-r from-borahae-200 via-pink-200 to-cyan-200 text-borahae-800 border-borahae-300';
+                default: return 'bg-slate-100 text-slate-600';
+            }
+        }
+
+        function getMemberMeta(memberId) {
+            return MEMBERS.find(m => m.id === memberId) || MEMBERS[0];
+        }
+
+        // Cập nhật toàn bộ giao diện
+        function updateUI() {
+            renderProgressAndStats();
+            applyFilters();
+        }
+
+        // Render thanh tiến độ và thống kê từng thành viên
+        function renderProgressAndStats() {
+            const total = cards.length;
+            const owned = cards.filter(c => c.owned).length;
+            const percent = total > 0 ? Math.round((owned / total) * 100) : 0;
+
+            document.getElementById('progressText').textContent = `${owned} / ${total}`;
+            document.getElementById('progressPercent').textContent = `${percent}%`;
+            document.getElementById('mainProgressBar').style.width = `${percent}%`;
+
+            const subtitle = document.getElementById('progressSubtitle');
+            if (percent === 100 && total > 0) {
+                subtitle.textContent = 'Chúc mừng ARMY! Bạn đã hoàn thành toàn bộ bộ sưu tập! 💜';
+            } else if (percent >= 50) {
+                subtitle.textContent = `Tuyệt vời! Bạn chỉ còn ${total - owned} thẻ nữa thôi!`;
+            } else {
+                subtitle.textContent = `Bạn đã sở hữu ${owned} thẻ. Hãy tiếp tục sưu tầm nhé!`;
+            }
+
+            const statsGrid = document.getElementById('memberStatsGrid');
+            statsGrid.innerHTML = MEMBERS.map(m => {
+                const mCards = cards.filter(c => c.member === m.id);
+                const mOwned = mCards.filter(c => c.owned).length;
+                const mTotal = mCards.length;
+                const mPct = mTotal > 0 ? Math.round((mOwned / mTotal) * 100) : 0;
+
+                return `
+                    <div onclick="setMemberFilter('${m.id}')" class="cursor-pointer rounded-2xl p-3 border transition hover:shadow-md ${activeMemberFilter === m.id ? 'border-borahae-500 bg-borahae-50' : 'border-borahae-100 bg-white'}">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="font-display font-bold text-xs text-slate-800">${m.name}</span>
+                            <span class="text-[11px] font-bold" style="color:${m.color}">${mOwned}/${mTotal}</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div class="h-full rounded-full transition-all duration-300" style="width:${mPct}%; background-color:${m.color}"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Render các nút lọc theo thành viên
+        function renderMemberFilterChips() {
+            const container = document.getElementById('memberFilterChips');
+            let html = `<button onclick="setMemberFilter('ALL')" class="member-chip px-3.5 py-1.5 rounded-full text-xs font-bold transition ${activeMemberFilter === 'ALL' ? 'bg-borahae-600 text-white shadow-sm' : 'bg-borahae-50 text-borahae-700 hover:bg-borahae-100'}">Tất cả (7)</button>`;
+            
+            MEMBERS.forEach(m => {
+                const isActive = activeMemberFilter === m.id;
+                html += `
+                    <button onclick="setMemberFilter('${m.id}')" class="member-chip px-3.5 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 ${isActive ? 'bg-borahae-600 text-white shadow-sm' : 'bg-borahae-50 text-slate-600 hover:bg-borahae-100'}">
+                        <i class="fa-solid ${m.icon} text-[10px]"></i>
+                        <span>${m.name}</span>
+                    </button>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function setMemberFilter(memberId) {
+            activeMemberFilter = activeMemberFilter === memberId && memberId !== 'ALL' ? 'ALL' : memberId;
+            renderMemberFilterChips();
+            renderProgressAndStats();
+            applyFilters();
+        }
+
+        function setStatusFilter(status) {
+            activeStatusFilter = status;
+            document.querySelectorAll('.status-btn').forEach(btn => {
+                if (btn.dataset.status === status) {
+                    btn.className = 'status-btn flex-1 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition bg-white text-borahae-700 shadow-sm';
+                } else {
+                    btn.className = 'status-btn flex-1 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition text-slate-500 hover:text-borahae-600';
+                }
+            });
+            applyFilters();
+        }
+
+        function resetFilters() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('rarityFilter').value = 'ALL';
+            activeMemberFilter = 'ALL';
+            setStatusFilter('ALL');
+            renderMemberFilterChips();
+            renderProgressAndStats();
+            applyFilters();
+        }
+
+        // Lọc và hiển thị thẻ
+        function applyFilters() {
+            const search = document.getElementById('searchInput').value.trim().toLowerCase();
+            const rarity = document.getElementById('rarityFilter').value;
+
+            const filtered = cards.filter(c => {
+                const matchMember = activeMemberFilter === 'ALL' || c.member === activeMemberFilter;
+                const matchRarity = rarity === 'ALL' || c.rarity === rarity;
+                const matchStatus = activeStatusFilter === 'ALL' || (activeStatusFilter === 'OWNED' ? c.owned : !c.owned);
+                const matchSearch = !search || c.member.toLowerCase().includes(search) || c.era.toLowerCase().includes(search) || c.rarity.toLowerCase().includes(search);
+                return matchMember && matchRarity && matchStatus && matchSearch;
+            });
+
+            renderCardsGrid(filtered);
+        }
+
+        // Render nội dung visual của thẻ (dùng chung cho Grid & Modal)
+        function buildCardVisualHTML(card, isModal = false) {
+            const meta = getMemberMeta(card.member);
+            const isHolo = card.rarity === 'Holo' || card.rarity === 'Ultra Rare';
+            const bgStyle = `background: linear-gradient(145deg, ${card.color} 0%, ${card.color}dd 50%, #1e1b4b 100%);`;
+
+            if (card.imageUrl) {
+                return `
+                    <div class="w-full h-full relative ${isHolo ? 'holo-shimmer' : ''}">
+                        <img src="${card.imageUrl}" alt="${card.member} - ${card.era}" 
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                             class="w-full h-full object-cover">
+                        <div style="display:none; ${bgStyle}" class="w-full h-full flex-col items-center justify-center p-4 text-white text-center">
+                            <i class="fa-solid ${meta.icon} ${isModal ? 'text-5xl mb-3' : 'text-3xl mb-2'} opacity-90"></i>
+                            <span class="font-display font-bold ${isModal ? 'text-3xl' : 'text-xl'} tracking-wide">${card.member}</span>
+                        </div>
+                        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent p-3 pt-8 text-white text-left">
+                            <p class="font-display font-bold text-sm leading-tight">${card.member}</p>
+                            <p class="text-[11px] opacity-90 truncate">${card.era}</p>
+                        </div>
+                    </div>
+                `;
+            }
+
+            return `
+                <div style="${bgStyle}" class="w-full h-full flex flex-col items-center justify-between p-4 text-white relative ${isHolo ? 'holo-shimmer' : ''}">
+                    <div class="w-full flex justify-between items-start opacity-80 text-xs font-semibold">
+                        <span>BTS</span>
+                        <i class="fa-solid ${meta.icon}"></i>
+                    </div>
+                    <div class="text-center my-auto">
+                        <div class="w-16 h-16 mx-auto mb-2 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center border border-white/30 shadow-inner">
+                            <span class="font-display font-bold text-2xl">${card.member.substring(0, 2).toUpperCase()}</span>
+                        </div>
+                        <p class="font-display font-bold ${isModal ? 'text-2xl' : 'text-lg'} tracking-wide drop-shadow">${card.member}</p>
+                        <p class="text-[10px] uppercase tracking-widest opacity-80 mt-0.5">${meta.fullName}</p>
+                    </div>
+                    <div class="w-full text-center border-t border-white/20 pt-2">
+                        <p class="text-[11px] font-medium truncate opacity-95">${card.era}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderCardsGrid(list) {
+            const grid = document.getElementById('cardsGrid');
+            const emptyState = document.getElementById('emptyState');
+            document.getElementById('showingCount').textContent = `Hiển thị ${list.length} thẻ`;
+
+            if (list.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            grid.innerHTML = list.map(card => {
+                const rarityClass = getRarityStyle(card.rarity);
+                return `
+                    <article class="group relative bg-white rounded-2xl p-2.5 shadow-sm border border-borahae-100 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 ${card.owned ? '' : 'card-unowned'}">
+                        <!-- Click area to toggle owned -->
+                        <div onclick="toggleCardOwned('${card.id}')" class="card-visual relative aspect-[2/3] rounded-xl overflow-hidden cursor-pointer select-none shadow-inner">
+                            ${buildCardVisualHTML(card, false)}
+                            
+                            <!-- Status Checkmark Overlay -->
+                            <div class="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center shadow-md transition ${card.owned ? 'bg-borahae-600 text-white' : 'bg-white/80 text-slate-400'}">
+                                <i class="fa-solid ${card.owned ? 'fa-check' : 'fa-plus'} text-xs"></i>
+                            </div>
+
+                            ${card.custom ? `<div class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/50 backdrop-blur-sm text-white text-[9px] font-bold">TỰ THÊM</div>` : ''}
+                        </div>
+
+                        <!-- Info Footer -->
+                        <div class="pt-2.5 px-1 flex items-center justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5 mb-0.5">
+                                    <span class="font-display font-bold text-sm text-slate-800 truncate">${card.member}</span>
+                                </div>
+                                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${rarityClass}">${card.rarity}</span>
+                            </div>
+
+                            <!-- View 3D Detail Button -->
+                            <button onclick="openDetailModal('${card.id}')" title="Xem chi tiết 3D" class="w-8 h-8 rounded-xl bg-borahae-50 hover:bg-borahae-100 text-borahae-600 flex items-center justify-center transition shrink-0">
+                                <i class="fa-regular fa-eye text-sm"></i>
+                            </button>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        // Bật / Tắt trạng thái đã sở hữu
+        function toggleCardOwned(cardId) {
+            const card = cards.find(c => c.id === cardId);
+            if (!card) return;
+            card.owned = !card.owned;
+            saveCards();
+            updateUI();
+            showToast(card.owned ? `Đã thêm thẻ ${card.member} vào bộ sưu tập! 💜` : `Đã bỏ đánh dấu thẻ ${card.member}.`);
+        }
+
+        // Modal Chi tiết 3D
+        function openDetailModal(cardId) {
+            const card = cards.find(c => c.id === cardId);
+            if (!card) return;
+            currentModalCardId = cardId;
+
+            const modal = document.getElementById('detailModal');
+            document.getElementById('modalMemberName').textContent = `${card.member} (${getMemberMeta(card.member).fullName})`;
+            document.getElementById('modalEra').textContent = card.era;
+            
+            const badge = document.getElementById('modalRarityBadge');
+            badge.textContent = card.rarity;
+            badge.className = `inline-block px-3 py-1 rounded-full text-xs font-bold mb-2 border ${getRarityStyle(card.rarity)}`;
+
+            document.getElementById('modalCardVisual').innerHTML = buildCardVisualHTML(card, true);
+
+            const toggleBtn = document.getElementById('modalToggleOwnedBtn');
+            if (card.owned) {
+                toggleBtn.className = 'flex-1 py-3 rounded-xl font-bold text-sm shadow-md transition active:scale-95 flex items-center justify-center gap-2 bg-borahae-100 text-borahae-800 hover:bg-borahae-200';
+                toggleBtn.innerHTML = '<i class="fa-solid fa-check-circle"></i> Đã sở hữu (Nhấn để bỏ)';
+            } else {
+                toggleBtn.className = 'flex-1 py-3 rounded-xl font-bold text-sm shadow-md transition active:scale-95 flex items-center justify-center gap-2 bg-borahae-600 text-white hover:bg-borahae-700';
+                toggleBtn.innerHTML = '<i class="fa-solid fa-heart"></i> Đánh dấu Đã sở hữu';
+            }
+
+            const deleteBtn = document.getElementById('modalDeleteBtn');
+            if (card.custom) {
+                deleteBtn.classList.remove('hidden');
+            } else {
+                deleteBtn.classList.add('hidden');
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDetailModal(e) {
+            if (e && e.target !== e.currentTarget) return;
+            const modal = document.getElementById('detailModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            currentModalCardId = null;
+        }
+
+        function toggleOwnedFromModal() {
+            if (!currentModalCardId) return;
+            toggleCardOwned(currentModalCardId);
+            openDetailModal(currentModalCardId); // Cập nhật lại nút trong modal
+        }
+
+        function deleteFromModal() {
+            if (!currentModalCardId) return;
+            cards = cards.filter(c => c.id !== currentModalCardId);
+            saveCards();
+            closeDetailModal();
+            updateUI();
+            showToast('Đã xóa thẻ tự thêm khỏi bộ sưu tập.');
+        }
+
+        // Hiệu ứng 3D Holographic Tilt khi di chuột / chạm
+        function handleTilt(e, container) {
+            const rect = container.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            applyTiltTransform(container, x, y, rect.width, rect.height);
+        }
+
+        function handleTouchTilt(e, container) {
+            if (!e.touches.length) return;
+            const rect = container.getBoundingClientRect();
+            const x = e.touches[0].clientX - rect.left;
+            const y = e.touches[0].clientY - rect.top;
+            applyTiltTransform(container, x, y, rect.width, rect.height);
+        }
+
+        function applyTiltTransform(container, x, y, width, height) {
+            const card = container.querySelector('.tilt-card');
+            const glare = container.querySelector('.tilt-glare');
+            const rotateY = ((x / width) - 0.5) * 28;
+            const rotateX = ((y / height) - 0.5) * -28;
+            card.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.04, 1.04, 1.04)`;
+            const glareX = (x / width) * 100;
+            const glareY = (y / height) * 100;
+            glare.style.background = `radial-gradient(circle at ${glareX}% ${glareY}%, rgba(255,255,255,0.75) 0%, rgba(216,180,254,0.35) 35%, transparent 70%)`;
+        }
+
+        function resetTilt(container) {
+            const card = container.querySelector('.tilt-card');
+            card.style.transform = 'rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)';
+        }
+
+        // Modal Thêm Thẻ Mới
+        function openAddModal() {
+            document.getElementById('addCardForm').reset();
+            const modal = document.getElementById('addModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeAddModal(e) {
+            if (e && e.target !== e.currentTarget) return;
+            const modal = document.getElementById('addModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleAddCard(e) {
+            e.preventDefault();
+            const member = document.getElementById('newMember').value;
+            const era = document.getElementById('newEra').value.trim();
+            const rarity = document.getElementById('newRarity').value;
+            const color = document.getElementById('newColor').value;
+            const imageUrl = document.getElementById('newImageUrl').value.trim();
+            const owned = document.getElementById('newOwned').checked;
+
+            const newCard = {
+                id: 'custom-' + Date.now(),
+                member,
+                era,
+                rarity,
+                color,
+                imageUrl,
+                owned,
+                custom: true
+            };
+
+            cards.unshift(newCard);
+            saveCards();
+            closeAddModal();
+            updateUI();
+            showToast(`Đã thêm thẻ mới của ${member}! ✨`);
+        }
+
+        // Reset dữ liệu
+        function confirmResetData() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function executeResetData() {
+            localStorage.removeItem(STORAGE_KEY);
+            cards = JSON.parse(JSON.stringify(DEFAULT_CARDS));
+            saveCards();
+            closeConfirmModal();
+            resetFilters();
+            updateUI();
+            showToast('Đã đặt lại dữ liệu về mặc định!');
+        }
+
+        // Thông báo Toast
+        function showToast(message) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'toast-enter pointer-events-auto bg-borahae-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 border border-borahae-700';
+            toast.innerHTML = `<i class="fa-solid fa-sparkles text-pink-300"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        // Khởi chạy khi tải xong trang
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
+```
